@@ -70,7 +70,7 @@ export const DayCell: React.FC<DayCellProps> = ({
     const isPregnancyEnd = log?.pregnancyEnd === true && !!meta.isPregnancy;
 
     const todayStr = getTodayStr();
-    const isFutureLocked = diffInDays(dateStr, todayStr) > 7;
+    const isFutureLocked = dateStr > todayStr && !meta.isBleeding;
 
     let containerClass = "bg-transparent text-slate-600 hover:bg-white/70 border border-transparent";
     let shapeClass = "rounded-2xl";
@@ -132,7 +132,8 @@ export const DayCell: React.FC<DayCellProps> = ({
         log?.pillTakenAt ? t('trends.pill_taken', 'Pill taken') : hasMeds && t('calendar.cell_meds_logged', 'Medication logged'),
         hasPositiveOvulationTest && t('calendar.legend.ovulation_test_positive', 'Positive ovulation test'),
         hasPositivePregnancyTest && t('calendar.legend.pregnancy_test_positive', 'Positive pregnancy test'),
-        isPeriodDay && t('calendar.legend.logged_period', 'Period'),
+        meta.isBleeding && t('calendar.legend.logged_period', 'Period'),
+        !meta.isBleeding && meta.isForecastPeriod && t('calendar.legend.predicted_period', 'Expected Period'),
         meta.isFertile && t('calendar.legend.fertile_window', 'Fertile Window'),
         meta.isOvulation && t('calendar.legend.ovulation_day', 'Ovulation Day'),
         meta.isPMS && t('calendar.legend.pms_phase', 'PMS Phase'),
@@ -143,7 +144,7 @@ export const DayCell: React.FC<DayCellProps> = ({
             key={dateStr}
             aria-label={ariaLabel}
             aria-current={isToday ? 'date' : undefined}
-            aria-pressed={isEditMode ? isPeriodDay : isSelected}
+            aria-pressed={isEditMode ? !!meta.isBleeding : isSelected}
             aria-hidden={!isCurrentMonth || undefined}
             disabled={!isCurrentMonth}
             className={`
@@ -156,15 +157,11 @@ export const DayCell: React.FC<DayCellProps> = ({
         ${isEditMode && !isFutureLocked ? 'hover:scale-105 hover:ring-2 hover:ring-cycle-period/50 hover:z-30 cursor-crosshair' : ''}
       `}
             onClick={() => {
-                if (meta.isUnavailableFuture) {
-                    onDateClick(dateStr);
+                if (isEditMode) {
+                    if (onToggleBleedingDay && !isFutureLocked) onToggleBleedingDay(dateStr);
                     return;
                 }
-                if (isEditMode && onToggleBleedingDay && !isFutureLocked) {
-                    onToggleBleedingDay(dateStr);
-                } else {
-                    onDateClick(dateStr);
-                }
+                onDateClick(dateStr);
             }}
         >
             <div className="relative w-full h-full flex items-center justify-center">

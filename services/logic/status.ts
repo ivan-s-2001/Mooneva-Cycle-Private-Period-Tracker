@@ -142,6 +142,16 @@ export const calculateCycleStatus = (
     const flowActive = meta.isPeriod;
     const vis = getCycleVisibility(settings);
 
+    // A due point estimate is not a delay while the observed start window is still open.
+    if (day.awaitingStartWithinRange && !flowActive) {
+        return {
+            title: t('dashboard.period_due', 'Period Due'),
+            subtitle: t('dashboard.within_start_window'),
+            statusVariant: 'info',
+            phaseKey: 'neutral',
+        };
+    }
+
     // 5. Late. Only today can be late: the model sets lateDays for no other date.
     if (day.lateDays > 0) {
         return {

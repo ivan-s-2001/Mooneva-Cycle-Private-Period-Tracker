@@ -62,7 +62,7 @@ const OnboardingWizard: React.FC<OnboardingWizardProps> = ({ onComplete }) => {
         date: lastPeriodDate,
         log: {
           date: lastPeriodDate,
-          flow: 'medium',
+          flow: null,
           symptoms: [],
           notes: '',
           // Pregnant: the pregnancy starts on the first day of the last period, as doctors count weeks.

@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { DailyLog, AppSettings, INITIAL_SYMPTOMS, PeriodRecord } from '../types';
 import { loadData, saveData, loadSettings, saveSettings, loadPeriods, savePeriods, findNearbyPeriod, findActivePeriod, isDateInPeriod, MIN_GAP_DAYS, cleanupStaleBackupFiles, DEFAULT_SETTINGS } from '../services/logic';
-import { addDays, diffInDays } from '../utils/dateUtils';
+import { addDays, diffInDays, getTodayStr } from '../utils/dateUtils';
+import { createConfirmedPeriod, removeConfirmedDay } from '../services/logic/periodEdits';
 import { hasDailyLogContent } from '../utils/dailyLogContent';
 import { hashPin } from '../utils/pin';
 import Logger from '../services/logger';
@@ -60,9 +61,6 @@ export const usePersistence = (): UsePersistenceResult => {
             return changed ? next : curr;
         });
     }, []);
-
-    const periodFlowDates = (p: PeriodRecord): string[] =>
-        Array.from({ length: p.days }, (_, i) => addDays(p.startDate, i));
 
     const [loadError, setLoadError] = useState(false);
     const logsLoadFailedRef = useRef(false);
@@ -250,6 +248,7 @@ export const usePersistence = (): UsePersistenceResult => {
     }, [loading, flushPending]);
 
     const updateLog = useCallback(async (date: string, data: DailyLog) => {
+        if (date > getTodayStr()) return;
         setLogs(prev => {
             const newLogs = { ...prev, [date]: data };
             if (!hasDailyLogContent(data)) {
@@ -327,20 +326,8 @@ export const usePersistence = (): UsePersistenceResult => {
                         // FIX: Only create a new period if the flow is NOT spotting.
                         // Spotting alone should not trigger a new cycle/period.
                         if (data.flow !== 'spotting') {
-                            // Cap the span so it stops before the next period starts.
-                            const nextStart = updated.map(p => p.startDate).filter(d => d > date).sort()[0];
-                            const defaultLen = Math.min(
-                                settings.periodLength || 5,
-                                nextStart ? diffInDays(nextStart, date) : Infinity
-                            );
-                            const newPeriod: PeriodRecord = {
-                                id: crypto.randomUUID(),
-                                startDate: date,
-                                days: defaultLen,
-                                activeDays: [0], // Only the current day is active (the one being logged)
-                                isWithdrawalBleed: settings.isOnBirthControl || false,
-                                ignoreForAverages: false
-                            };
+                            const newPeriod = createConfirmedPeriod(date, 1, settings.isOnBirthControl, getTodayStr());
+                            if (!newPeriod) return prev;
                             updated.push(newPeriod);
                             updated.sort((a, b) => a.startDate.localeCompare(b.startDate));
                             changed = true;
@@ -366,15 +353,11 @@ export const usePersistence = (): UsePersistenceResult => {
     // --- Period CRUD ---
     const startPeriod = useCallback(async (startDate: string, days?: number, isWithdrawalBleed?: boolean) => {
         setPeriods(prev => {
-            const periodLen = days ?? settings.periodLength ?? 5;
-            const newPeriod: PeriodRecord = {
-                id: crypto.randomUUID(),
-                startDate,
-                days: periodLen,
-                activeDays: Array.from({ length: periodLen }, (_, i) => i),
-                isWithdrawalBleed: isWithdrawalBleed ?? settings.isOnBirthControl ?? false,
-                ignoreForAverages: false
-            };
+            const nextStart = prev.map(p => p.startDate).filter(d => d > startDate).sort()[0];
+            const newPeriod = createConfirmedPeriod(startDate,
+                Math.min(days ?? 1, nextStart ? diffInDays(nextStart, startDate) : Infinity),
+                isWithdrawalBleed ?? settings.isOnBirthControl, getTodayStr());
+            if (!newPeriod) return prev;
             // Replace any existing period on this exact date (e.g. auto-created by updateLog)
             const filtered = prev.filter(p => p.startDate !== startDate);
             const updated = sortPeriods([...filtered, newPeriod]);
@@ -398,19 +381,15 @@ export const usePersistence = (): UsePersistenceResult => {
         });
     }, []);
 
-    const toggleBleedingDay = useCallback(async (date: string, effectivePeriodLength?: number) => {
+    const toggleBleedingDay = useCallback(async (date: string, _effectivePeriodLength?: number) => {
         // Same lookup the updater does below, run against the current periods so the
         // log clearing can happen outside it. Both read the same array, so they agree.
         const containing = findActivePeriod(periodsRef.current, date);
-        if (containing) {
-            const dayIdx = diffInDays(date, containing.startDate);
-            const activeDays = containing.activeDays
-                ?? Array.from({ length: containing.days }, (_, i) => i);
-            if (activeDays.includes(dayIdx)) {
-                // Removing day 0 removes the whole period, so its days clear too.
-                clearFlowOnDates(dayIdx === 0 ? periodFlowDates(containing) : [date]);
-            }
-        }
+        const isConfirmed = !!containing && (containing.activeDays ?? Array.from({ length: containing.days }, (_, i) => i))
+            .includes(diffInDays(date, containing.startDate));
+        // Existing legacy future entries may be removed, but new ones cannot be created.
+        if (date > getTodayStr() && !isConfirmed) return;
+        if (isConfirmed) clearFlowOnDates([date]);
 
         setPeriods(prev => {
             let updated = [...prev];
@@ -423,76 +402,11 @@ export const usePersistence = (): UsePersistenceResult => {
                 let activeDays = p.activeDays ? [...p.activeDays] : Array.from({ length: p.days }, (_, i) => i);
 
                 if (activeDays.includes(dayIdx)) {
-                    // Removing a day. The matching flow logs were already cleared above.
-
-                    // User Request: If removing the START date (day 0), remove the entire period.
-                    // This handles the "oops, wrong start date" case by clearing the auto-filled future days
-                    // so the user can click the correct start date and get a fresh auto-fill.
-                    if (dayIdx === 0) {
-                        updated.splice(pIdx, 1);
-                        return updated;
-                    }
-
-                    activeDays = activeDays.filter(d => d !== dayIdx);
+                    // A calendar tap removes just that date, not the whole period.
+                    updated.splice(pIdx, 1, ...removeConfirmedDay(p, date));
                 } else {
                     activeDays.push(dayIdx);
-                }
-
-                if (activeDays.length === 0) {
-                    updated.splice(pIdx, 1);
-                } else {
-                    activeDays.sort((a, b) => a - b);
-
-                    const splitPeriodByGaps = (
-                        activeDays: number[],
-                        period: PeriodRecord
-                    ): PeriodRecord[] => {
-                        // SPLIT Logic: If gaps > MIN_GAP_DAYS + 1, break into separate records
-                        const splitPieces: number[][] = [];
-                        let currentPiece: number[] = [activeDays[0]];
-
-                        for (let i = 1; i < activeDays.length; i++) {
-                            if (activeDays[i] - activeDays[i - 1] > MIN_GAP_DAYS + 1) {
-                                splitPieces.push(currentPiece);
-                                currentPiece = [activeDays[i]];
-                            } else {
-                                currentPiece.push(activeDays[i]);
-                            }
-                        }
-                        splitPieces.push(currentPiece);
-
-                        if (splitPieces.length > 1) {
-                            return splitPieces.map(piece => {
-                                const first = piece[0];
-                                const last = piece[piece.length - 1];
-                                const newStart = addDays(period.startDate, first);
-                                return {
-                                    ...period,
-                                    id: crypto.randomUUID(),
-                                    startDate: newStart,
-                                    days: (last - first) + 1,
-                                    activeDays: piece.map(d => d - first)
-                                };
-                            });
-                        } else {
-                            const firstIdx = activeDays[0];
-                            const lastIdx = activeDays[activeDays.length - 1];
-                            const newStartDate = addDays(period.startDate, firstIdx);
-                            const newSpanDays = (lastIdx - firstIdx) + 1;
-                            const shiftedActiveDays = activeDays.map(d => d - firstIdx);
-
-                            return [{
-                                ...period,
-                                startDate: newStartDate,
-                                days: newSpanDays,
-                                activeDays: shiftedActiveDays
-                            }];
-                        }
-                    };
-
-                    // Inside toggleBleedingDay:
-                    const newPeriods = splitPeriodByGaps(activeDays, p);
-                    updated.splice(pIdx, 1, ...newPeriods);
+                    updated[pIdx] = { ...p, activeDays: activeDays.sort((a, b) => a - b) };
                 }
             } else {
                 const nearby = findNearbyPeriod(date, updated);
@@ -516,21 +430,8 @@ export const usePersistence = (): UsePersistenceResult => {
                         updated[nIdx] = { ...p, startDate: date, days: newDays, activeDays: activeDays.sort((a, b) => a - b) };
                     }
                 } else {
-                    // Start new period — prefer adaptive length if provided, fall back to settings
-                    // Cap the span so it stops before the next period starts, like updateLog.
-                    const nextStart = updated.map(p => p.startDate).filter(d => d > date).sort()[0];
-                    const defaultLen = Math.min(
-                        effectivePeriodLength || settings.periodLength || 5,
-                        nextStart ? diffInDays(nextStart, date) : Infinity
-                    );
-                    updated.push({
-                        id: crypto.randomUUID(),
-                        startDate: date,
-                        days: defaultLen,
-                        activeDays: Array.from({ length: defaultLen }, (_, i) => i),
-                        isWithdrawalBleed: settings.isOnBirthControl || false,
-                        ignoreForAverages: false
-                    });
+                    const newPeriod = createConfirmedPeriod(date, 1, settings.isOnBirthControl, getTodayStr());
+                    if (newPeriod) updated.push(newPeriod);
                 }
             }
 

@@ -163,6 +163,7 @@
     },
     "dashboard": {
         "period_start_range": "Estimated start: {{range}}",
+        "within_start_window": "Within your estimated start window",
         "period_range_basis_one": "Based on {{count}} recent cycle; not a guarantee",
         "period_range_basis_other": "Based on {{count}} recent cycles; not a guarantee",
         "cycle_day": "Day {{day}}",

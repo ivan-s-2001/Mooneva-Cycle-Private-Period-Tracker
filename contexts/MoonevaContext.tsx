@@ -241,10 +241,8 @@ export const MoonevaProvider: React.FC<{ children: ReactNode }> = ({ children })
         updateSettings(newSettings);
         if (initialLog) {
             await updateLog(initialLog.date, initialLog.log);
-            if (initialLog.log.flow) {
-                // Pass explicit length and birth-control status to avoid a race with the state update
-                await startPeriod(initialLog.date, newSettings.periodLength, newSettings.isOnBirthControl);
-            }
+            // Onboarding asks for a start date, not observed duration or intensity.
+            await startPeriod(initialLog.date, 1, newSettings.isOnBirthControl);
         }
     }, [updateSettings, updateLog, startPeriod]);
 

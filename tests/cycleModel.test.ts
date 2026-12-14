@@ -56,11 +56,19 @@ describe('forecast boundaries', () => {
     it('does not export an inverted PMS interval when PMS duration is zero', () => {
         expect(buildCycleModel(history, { ...settings, pmsLength: 0 }, '2026-04-01').pmsNext).toBeNull();
     });
-    it('marks a period late only after its estimated start', () => {
-        expect(buildCycleModel(history, settings, '2026-04-23').at('2026-04-23').lateDays).toBe(0);
-        const late = buildCycleModel(history, settings, '2026-04-24');
-        expect(late.at('2026-04-24').lateDays).toBe(1);
+    it('marks a period late only after the observed start window ends', () => {
+        const within = buildCycleModel(history, settings, '2026-04-24').at('2026-04-24');
+        expect(within.lateDays).toBe(0);
+        expect(within.awaitingStartWithinRange).toBe(true);
+        const late = buildCycleModel(history, settings, '2026-04-26');
+        expect(late.at('2026-04-26').lateDays).toBe(1);
         expect(late.at('2026-05-21').isForecastPeriod).toBe(false);
+    });
+    it('shows a possible continuation without marking future days as observed', () => {
+        const model = buildCycleModel([{ id: 'p', startDate: '2026-04-01', days: 1, activeDays: [0] }], settings, '2026-04-01');
+        expect(model.at('2026-04-02').isForecastPeriod).toBe(true);
+        expect(model.at('2026-04-06').isForecastPeriod).toBe(false);
+        expect(model.nextPeriod?.start).toBe('2026-04-29');
     });
     it('stops forecasting during a pause', () => {
         const model = buildCycleModel(history, { ...settings, predictionsPaused: true }, '2026-04-01');

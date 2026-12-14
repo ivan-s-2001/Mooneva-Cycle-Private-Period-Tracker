@@ -31,6 +31,8 @@ export interface CycleDayInfo {
     nextStart: string | null;
     /** Days the period is late. Only set for `today`, 0 for every other date. */
     lateDays: number;
+    /** The point estimate is due/past, but the observed start window has not ended. */
+    awaitingStartWithinRange?: boolean;
     isStale: boolean;
     /** The date is inside a pregnancy that no period has followed: nothing is forecast. */
     awaitingPeriod: boolean;
@@ -98,6 +100,9 @@ export const buildCycleModel = (
     const expected = forecasts ? addDays(lastStart, rules.cycleLength) : null;
     // Due today or late: the running cycle has no end yet. Only a day after the due day is late (lateDays > 0).
     const dueOrLate = !!expected && today >= expected;
+    const latestExpected = expected && adaptive ? addDays(lastStart, adaptive.cycleLengthRange.max) : expected;
+    const confirmedToday = !!latest && (latest.activeDays ?? Array.from({ length: latest.days }, (_, i) => i))
+        .includes(diffInDays(today, lastStart));
 
     const blank = (date: string, kind: CycleDayKind): CycleDayInfo => ({
         date, kind, cycleStart: null, cycleDay: null, cycleLength: null, periodLength: null, phase: null,
@@ -156,10 +161,17 @@ export const buildCycleModel = (
             // From the expected start on (due today, or late) the cycle keeps running and nothing new
             // is forecast: no ovulation, fertile or PMS day and no next cycle, until a period is
             // logged. Only the expected period itself stays marked.
-            return info(date, 'running', lastStart, rules.cycleLength, latest!.days, expected,
+            const predictedContinuation = confirmedToday && date > today && date < expected
+                && date < addDays(lastStart, rules.periodLength);
+            const result = info(date, 'running', lastStart, rules.cycleLength, latest!.days, expected,
                 date >= expected ? null : addDays(expected, -rules.luteal), true,
-                date >= expected && date <= addDays(expected, rules.periodLength - 1),
-                date === today && dueOrLate ? diffInDays(today, expected) : 0);
+                predictedContinuation || (date >= expected && date <= addDays(expected, rules.periodLength - 1)),
+                date === today && latestExpected && today > latestExpected ? diffInDays(today, latestExpected) : 0);
+            return {
+                ...result,
+                awaitingStartWithinRange: date === today && !!latestExpected && latestExpected > expected
+                    && today >= expected && today <= latestExpected,
+            };
         }
         const start = addDays(lastStart, Math.floor(diffInDays(date, lastStart) / rules.cycleLength) * rules.cycleLength);
         const next = addDays(start, rules.cycleLength);

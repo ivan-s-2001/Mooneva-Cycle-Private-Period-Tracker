@@ -178,7 +178,7 @@ export const useMoonevaModel = (
             isFertile: false,
             isOvulation: false,
             isPMS: false,
-            isUnavailableFuture: diffInDays(dateStr, todayStr) > 7,
+            isUnavailableFuture: dateStr > todayStr,
             // Period tracking
             periodId: activePeriod?.id || trailingSpottingPeriod?.id,
             isWithdrawalBleed: activePeriod?.isWithdrawalBleed || trailingSpottingPeriod?.isWithdrawalBleed,

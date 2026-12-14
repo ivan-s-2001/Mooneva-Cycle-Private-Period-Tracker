@@ -167,6 +167,7 @@
     },
     "dashboard": {
         "period_start_range": "Ожидаемое начало: {{range}}",
+        "within_start_window": "В пределах ожидаемого диапазона",
         "period_range_basis_one": "По {{count}} последнему циклу; дата может отличаться",
         "period_range_basis_few": "По {{count}} последним циклам; дата может отличаться",
         "period_range_basis_many": "По {{count}} последним циклам; дата может отличаться",

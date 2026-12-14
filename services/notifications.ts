@@ -712,7 +712,7 @@ async function syncReminderNotificationsNow(settings: AppSettings, cycleModel: C
       // B. Late Period Reminder (Checks for 7 days)
       if (settings.reminderPeriodLate) {
         const { hour, minute } = parseTimeHHmm(settings.reminderPeriodLateTime, REMINDER_DEFAULT_TIMES.reminderPeriodLateTime);
-        const startDate = parseLocalDate(nextPeriod.start);
+        const startDate = parseLocalDate(cycleModel.nextPeriodStartRange?.end ?? nextPeriod.start);
         startDate.setDate(startDate.getDate() + 1);
         startDate.setHours(hour, minute, 0, 0);
 
