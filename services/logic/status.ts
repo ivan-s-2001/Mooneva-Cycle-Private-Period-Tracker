@@ -33,6 +33,8 @@ export interface CycleStatusData {
     dayOfPeriod?: number;
     periodLength?: number;
     phaseKey: CyclePhaseKey;
+    /** Observed variation in the start date, not a clinically validated confidence interval. */
+    nextPeriodStartRange?: { start: string; end: string; sampleSize: number };
 }
 
 /**

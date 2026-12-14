@@ -221,7 +221,12 @@ export const useMoonevaModel = (
     }, [logs, periods, settings, cycleModel, pregnancySpans]);
 
     const getDayStatus = useCallback((dateStr: string): CycleStatusData => {
-        return calculateCycleStatus(getDayMeta(dateStr), cycleModel.at(dateStr), cycleModel.rules.periodLength, settings, t);
+        const meta = getDayMeta(dateStr);
+        const status = calculateCycleStatus(meta, cycleModel.at(dateStr), cycleModel.rules.periodLength, settings, t);
+        const range = cycleModel.nextPeriodStartRange;
+        return meta.isToday && !meta.isPregnancy && range
+            ? { ...status, nextPeriodStartRange: range }
+            : status;
     }, [getDayMeta, cycleModel, settings, t]);
 
     return useMemo(() => ({

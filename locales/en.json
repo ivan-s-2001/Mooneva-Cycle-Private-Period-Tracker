@@ -162,6 +162,9 @@
         "story_body": "Mooneva is a Swedish femtech startup reimagining period care. We’re building a sustainable ecosystem that’s kind to your body, your wallet, and the planet."
     },
     "dashboard": {
+        "period_start_range": "Estimated start: {{range}}",
+        "period_range_basis_one": "Based on {{count}} recent cycle; not a guarantee",
+        "period_range_basis_other": "Based on {{count}} recent cycles; not a guarantee",
         "cycle_day": "Day {{day}}",
         "cycle_day_progress": "Day {{day}}/<hl>{{total}}</hl>",
         "period_day": "Period Day {{day}}",

@@ -447,6 +447,8 @@ export const computeAdaptiveLengths = (eligibleCycles: Cycle[]) => {
     return {
         cycleLength: adaptiveCycle,
         periodLength: adaptivePeriod,
+        cycleLengthRange: { min: Math.min(...cycleLengths), max: Math.max(...cycleLengths) },
+        sampleSize: recent.length,
         source: 'adaptive' as const
     };
 };

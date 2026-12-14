@@ -11,7 +11,6 @@ export default defineConfig({
                 url: 'http://localhost/',
             },
         },
-        setupFiles: ['./tests/setup.ts'],
         include: ['tests/**/*.test.{ts,tsx}'],
     },
     resolve: {

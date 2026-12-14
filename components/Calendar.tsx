@@ -282,6 +282,14 @@ const Calendar: React.FC<CalendarProps> = ({
                     </span>
                   </div>
                 )}
+                {cycleStatus.nextPeriodStartRange && (
+                  <div className="text-center text-[clamp(10px,3vw,12px)] leading-snug text-slate-500">
+                    <p className="font-semibold text-slate-600">
+                      {t('dashboard.period_start_range', { range: fmt.dateRange(parseLocalDate(cycleStatus.nextPeriodStartRange.start), parseLocalDate(cycleStatus.nextPeriodStartRange.end), new Date()) })}
+                    </p>
+                    <p>{t('dashboard.period_range_basis', { count: cycleStatus.nextPeriodStartRange.sampleSize })}</p>
+                  </div>
+                )}
                 {cycleStatus.chance && !settings.hideFertilityLevel && (
                   <p className={`text-[clamp(10px,2.7vw,12px)] font-bold tracking-[0.04em] whitespace-nowrap ${cycleStatus.chanceVariant === 'peak' ? 'text-success animate-pulse' :
                     cycleStatus.chanceVariant === 'high' ? 'text-success' :

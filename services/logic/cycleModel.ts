@@ -169,14 +169,24 @@ export const buildCycleModel = (
 
     // The next-period exports follow the same rule: nothing is expected while a pregnancy awaits a period.
     const upcoming = awaitingPregnancyStart ? null : expected;
+    // Observed range, not a probability interval. Use exactly the same eligible
+    // recent cycles as the adaptive point estimate; never extrapolate from defaults.
+    const nextPeriodStartRange = upcoming && adaptive
+        ? {
+            start: addDays(lastStart, adaptive.cycleLengthRange.min),
+            end: addDays(lastStart, adaptive.cycleLengthRange.max),
+            sampleSize: adaptive.sampleSize,
+        }
+        : null;
 
     return {
         rules,
         at,
+        nextPeriodStartRange,
         nextPeriod: upcoming ? { start: upcoming, end: addDays(upcoming, rules.periodLength - 1) } : null,
         ovulationNext: upcoming ? addDays(upcoming, -rules.luteal) : null,
         fertileNext: upcoming ? { start: addDays(upcoming, -rules.luteal - FERTILE_DAYS_BEFORE_OVULATION), end: addDays(upcoming, -rules.luteal) } : null,
-        pmsNext: upcoming ? { start: addDays(upcoming, -rules.pms), end: addDays(upcoming, -1) } : null,
+        pmsNext: upcoming && rules.pms > 0 ? { start: addDays(upcoming, -rules.pms), end: addDays(upcoming, -1) } : null,
         isStale,
         /** The cycle and period lengths come from history (adaptive on and enough eligible cycles), not from settings. */
         adaptiveApplied: !!adaptive,
